@@ -68,12 +68,13 @@ def _queued_uuids(data: dict[str, Any]) -> list[str]:
     return [str(e.get("uuid")) for e in episodes or [] if isinstance(e, dict)]
 
 
-def _best_title_match(
+def _best_title_matches(
     podcast: str, titles: dict[str, str]
-) -> tuple[float, str, str] | None:
-    """Returns (score, uuid, title) of the title closest to podcast."""
+) -> tuple[float, list[tuple[str, str]]]:
+    """Returns the best score and every (uuid, title) that reaches it."""
     needle = podcast.lower().strip()
-    best: tuple[float, str, str] | None = None
+    best = 0.0
+    matches: list[tuple[str, str]] = []
     for uuid, title in titles.items():
         t = (title or "").lower()
         score = (
@@ -85,9 +86,11 @@ def _best_title_match(
                 else difflib.SequenceMatcher(None, needle, t).ratio()
             )
         )
-        if best is None or score > best[0]:
-            best = (score, uuid, title)
-    return best
+        if not matches or score > best:
+            best, matches = score, [(uuid, title)]
+        elif score == best:
+            matches.append((uuid, title))
+    return best, matches
 
 
 class PocketCastsError(RuntimeError):
@@ -247,18 +250,19 @@ class PocketCasts:
             The podcast's (uuid, title).
 
         Raises:
-            PocketCastsError: No subscribed podcast matches well enough.
+            PocketCastsError: No subscribed podcast matches well enough,
+                or several tie for the best match.
         """
         titles = self.podcast_titles()
         if podcast in titles:
             return podcast, titles[podcast]
-        best = _best_title_match(podcast, titles)
+        score, matches = _best_title_matches(podcast, titles)
         stale = time.monotonic() - self._titles_fetched_at >= TITLES_TTL_SECONDS
-        if stale and (best is None or best[0] < 1.0):
+        if stale and score < 1.0:
             try:
                 titles = self.podcast_titles(refresh=True)
             except PocketCastsError as e:
-                if best is None or best[0] < 0.6:
+                if score < 0.6:
                     raise
                 log.warning(
                     "refetching subscriptions failed (%s); using cache", e
@@ -266,13 +270,19 @@ class PocketCasts:
             else:
                 if podcast in titles:
                     return podcast, titles[podcast]
-                best = _best_title_match(podcast, titles)
-        if best is None or best[0] < 0.6:
+                score, matches = _best_title_matches(podcast, titles)
+        if not matches or score < 0.6:
             raise PocketCastsError(
                 f"No subscribed podcast matches {podcast!r}. Use "
                 "list_subscriptions to see titles, or pass the podcast uuid."
             )
-        return best[1], best[2]
+        if len(matches) > 1:
+            candidates = "; ".join(f"{t!r} ({u})" for u, t in matches)
+            raise PocketCastsError(
+                f"{podcast!r} matches more than one subscribed podcast: "
+                f"{candidates}. Pass the podcast uuid."
+            )
+        return matches[0]
 
     def episodes(self, podcast: str, limit: int = 20) -> dict[str, Any]:
         """Lists a subscribed podcast's episodes, newest first.
