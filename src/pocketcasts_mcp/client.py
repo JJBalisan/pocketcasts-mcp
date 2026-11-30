@@ -365,7 +365,13 @@ class PocketCasts:
         return self._user_list("/user/in_progress", limit)
 
     def _queue_rows(self, data: dict[str, Any]) -> list[dict[str, Any]]:
-        titles = self.podcast_titles()
+        # Titles are decoration: a failed fetch must not fail a write that
+        # has already been applied, so rows fall back to null titles.
+        try:
+            titles = self.podcast_titles()
+        except PocketCastsError as e:
+            log.warning("fetching podcast titles failed (%s); omitting", e)
+            titles = {}
         sync = {
             str(x.get("uuid")): x
             for x in data.get("episodeSync") or []
