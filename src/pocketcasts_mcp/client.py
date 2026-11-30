@@ -364,14 +364,11 @@ class PocketCasts:
         """
         return self._user_list("/user/in_progress", limit)
 
-    def _queue_rows(self, data: dict[str, Any]) -> list[dict[str, Any]]:
-        # Titles are decoration: a failed fetch must not fail a write that
-        # has already been applied, so rows fall back to null titles.
-        try:
+    def _queue_rows(
+        self, data: dict[str, Any], titles: dict[str, str] | None = None
+    ) -> list[dict[str, Any]]:
+        if titles is None:
             titles = self.podcast_titles()
-        except PocketCastsError as e:
-            log.warning("fetching podcast titles failed (%s); omitting", e)
-            titles = {}
         sync = {
             str(x.get("uuid")): x
             for x in data.get("episodeSync") or []
@@ -399,13 +396,36 @@ class PocketCasts:
     def _queue_result(
         self, data: dict[str, Any], **extra: Any
     ) -> dict[str, Any]:
-        rows = self._queue_rows(data)
-        return {
+        """Builds a tool result from an up_next reply.
+
+        Titles are decoration: a failed fetch must not fail a write that
+        was already applied. The result then has null titles and a warning
+        key saying why.
+
+        Args:
+            data: The up_next reply.
+            **extra: Tool-specific keys, such as added or removed.
+        """
+        warning = None
+        try:
+            titles = self.podcast_titles()
+        except PocketCastsError as e:
+            log.warning("fetching podcast titles failed: %s", e)
+            titles = {}
+            warning = (
+                f"Podcast titles could not be fetched ({e}), so "
+                "podcast_title is null. The queue itself is current."
+            )
+        rows = self._queue_rows(data, titles)
+        result = {
             **extra,
             "count": len(rows),
             "server_modified": data.get("serverModified"),
             "episodes": rows,
         }
+        if warning:
+            result["warning"] = warning
+        return result
 
     def _unread_result(
         self, note: str, error: PocketCastsError, **extra: Any
