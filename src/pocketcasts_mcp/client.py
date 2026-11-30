@@ -68,12 +68,13 @@ def _queued_uuids(data: dict[str, Any]) -> list[str]:
     return [str(e.get("uuid")) for e in episodes or [] if isinstance(e, dict)]
 
 
-def _best_title_match(
+def _best_title_matches(
     podcast: str, titles: dict[str, str]
-) -> tuple[float, str, str] | None:
-    """Returns (score, uuid, title) of the title closest to podcast."""
+) -> tuple[float, list[tuple[str, str]]]:
+    """Returns the best score and every (uuid, title) that reaches it."""
     needle = podcast.lower().strip()
-    best: tuple[float, str, str] | None = None
+    best = 0.0
+    matches: list[tuple[str, str]] = []
     for uuid, title in titles.items():
         t = (title or "").lower()
         score = (
@@ -85,9 +86,11 @@ def _best_title_match(
                 else difflib.SequenceMatcher(None, needle, t).ratio()
             )
         )
-        if best is None or score > best[0]:
-            best = (score, uuid, title)
-    return best
+        if not matches or score > best:
+            best, matches = score, [(uuid, title)]
+        elif score == best:
+            matches.append((uuid, title))
+    return best, matches
 
 
 class PocketCastsError(RuntimeError):
@@ -146,7 +149,14 @@ class PocketCasts:
         try:
             return fn(token, *args, **kwargs)
         except pc_exceptions.PocketCastsAuthError as e:
-            raise _AuthFailureError(str(e), token) from e
+            # get_subscribed_podcasts wraps every HTTP status in this type.
+            status = (getattr(e, "details", None) or {}).get("status_code")
+            if status is None or status == 401:
+                raise _AuthFailureError(str(e), token) from e
+            response = str(e.details.get("response") or "")
+            raise PocketCastsError(
+                f"Pocket Casts HTTP {status}: {response[:200]}"
+            ) from e
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 401:
                 raise _AuthFailureError("HTTP 401", token) from e
@@ -247,18 +257,19 @@ class PocketCasts:
             The podcast's (uuid, title).
 
         Raises:
-            PocketCastsError: No subscribed podcast matches well enough.
+            PocketCastsError: No subscribed podcast matches well enough,
+                or several tie for the best match.
         """
         titles = self.podcast_titles()
         if podcast in titles:
             return podcast, titles[podcast]
-        best = _best_title_match(podcast, titles)
+        score, matches = _best_title_matches(podcast, titles)
         stale = time.monotonic() - self._titles_fetched_at >= TITLES_TTL_SECONDS
-        if stale and (best is None or best[0] < 1.0):
+        if stale and score < 1.0:
             try:
                 titles = self.podcast_titles(refresh=True)
             except PocketCastsError as e:
-                if best is None or best[0] < 0.6:
+                if score < 0.6:
                     raise
                 log.warning(
                     "refetching subscriptions failed (%s); using cache", e
@@ -266,13 +277,19 @@ class PocketCasts:
             else:
                 if podcast in titles:
                     return podcast, titles[podcast]
-                best = _best_title_match(podcast, titles)
-        if best is None or best[0] < 0.6:
+                score, matches = _best_title_matches(podcast, titles)
+        if not matches or score < 0.6:
             raise PocketCastsError(
                 f"No subscribed podcast matches {podcast!r}. Use "
                 "list_subscriptions to see titles, or pass the podcast uuid."
             )
-        return best[1], best[2]
+        if len(matches) > 1:
+            candidates = "; ".join(f"{t!r} ({u})" for u, t in matches)
+            raise PocketCastsError(
+                f"{podcast!r} matches more than one subscribed podcast: "
+                f"{candidates}. Pass the podcast uuid."
+            )
+        return matches[0]
 
     def episodes(self, podcast: str, limit: int = 20) -> dict[str, Any]:
         """Lists a subscribed podcast's episodes, newest first.
@@ -347,8 +364,11 @@ class PocketCasts:
         """
         return self._user_list("/user/in_progress", limit)
 
-    def _queue_rows(self, data: dict[str, Any]) -> list[dict[str, Any]]:
-        titles = self.podcast_titles()
+    def _queue_rows(
+        self, data: dict[str, Any], titles: dict[str, str] | None = None
+    ) -> list[dict[str, Any]]:
+        if titles is None:
+            titles = self.podcast_titles()
         sync = {
             str(x.get("uuid")): x
             for x in data.get("episodeSync") or []
@@ -376,13 +396,36 @@ class PocketCasts:
     def _queue_result(
         self, data: dict[str, Any], **extra: Any
     ) -> dict[str, Any]:
-        rows = self._queue_rows(data)
-        return {
+        """Builds a tool result from an up_next reply.
+
+        Titles are decoration: a failed fetch must not fail a write that
+        was already applied. The result then has null titles and a warning
+        key saying why.
+
+        Args:
+            data: The up_next reply.
+            **extra: Tool-specific keys, such as added or removed.
+        """
+        warning = None
+        try:
+            titles = self.podcast_titles()
+        except PocketCastsError as e:
+            log.warning("fetching podcast titles failed: %s", e)
+            titles = {}
+            warning = (
+                f"Podcast titles could not be fetched ({e}), so "
+                "podcast_title is null. The queue itself is current."
+            )
+        rows = self._queue_rows(data, titles)
+        result = {
             **extra,
             "count": len(rows),
             "server_modified": data.get("serverModified"),
             "episodes": rows,
         }
+        if warning:
+            result["warning"] = warning
+        return result
 
     def _unread_result(
         self, note: str, error: PocketCastsError, **extra: Any
