@@ -63,6 +63,27 @@ def _post(token: str, path: str, payload: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _up_next_post(
+    token: str, path: str, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """POSTs to an up_next endpoint; returns the reply in the list shape.
+
+    A legacy reply (an order list plus episodes keyed by uuid) is converted
+    to the ordered episodes list that _queue_rows reads.
+    """
+    data = _post(token, path, payload)
+    episodes = data.get("episodes")
+    if "order" in data and isinstance(episodes, dict):
+        data = {
+            "serverModified": data.get("serverModified"),
+            "episodes": [
+                {"uuid": u, **(episodes.get(u) or {})}
+                for u in data["order"] or []
+            ],
+        }
+    return data
+
+
 def _user_episode(token: str, episode_uuid: str) -> dict[str, Any]:
     """POST /user/episode; raises PocketCastsError if the episode is unknown."""
     try:
@@ -76,10 +97,8 @@ def _user_episode(token: str, episode_uuid: str) -> dict[str, Any]:
 
 
 def _queued_uuids(data: dict[str, Any]) -> list[str]:
-    """Returns the uuids of an up_next reply in play order, either shape."""
+    """Returns the uuids of a normalised up_next reply in play order."""
     episodes = data.get("episodes")
-    if "order" in data and isinstance(episodes, dict):
-        return [str(u) for u in data["order"] or []]
     return [str(e.get("uuid")) for e in episodes or [] if isinstance(e, dict)]
 
 
@@ -477,16 +496,9 @@ class PocketCasts:
             A dict with count, server_modified and the episodes rows, where
             position 1 is the episode currently playing.
         """
-        data = self._call(_post, "/up_next/list", dict(UP_NEXT_LIST_PAYLOAD))
-        if "order" in data and isinstance(data.get("episodes"), dict):
-            # Legacy shape: order list + episodes keyed by uuid. Normalise it.
-            eps = data["episodes"]
-            data = {
-                "serverModified": data.get("serverModified"),
-                "episodes": [
-                    {"uuid": u, **(eps.get(u) or {})} for u in data["order"]
-                ],
-            }
+        data = self._call(
+            _up_next_post, "/up_next/list", dict(UP_NEXT_LIST_PAYLOAD)
+        )
         return self._queue_result(data)
 
     # -- writes -------------------------------------------------------------
@@ -533,7 +545,9 @@ class PocketCasts:
         path = (
             "/up_next/play_next" if position == "next" else "/up_next/play_last"
         )
-        data = self._call(_post, path, {"version": 2, "episode": payload})
+        data = self._call(
+            _up_next_post, path, {"version": 2, "episode": payload}
+        )
         return self._queue_result(
             data, added=payload["title"], position=position
         )
@@ -548,14 +562,14 @@ class PocketCasts:
             The new queue, with the removed uuids.
         """
         data = self._call(
-            _post,
+            _up_next_post,
             "/up_next/remove",
             {"version": 2, "uuids": list(episode_uuids)},
         )
         if not data.get("episodes"):
             try:
                 data = self._call(
-                    _post, "/up_next/list", dict(UP_NEXT_LIST_PAYLOAD)
+                    _up_next_post, "/up_next/list", dict(UP_NEXT_LIST_PAYLOAD)
                 )
             except PocketCastsError as e:
                 # The remove was applied; only the read after it failed.
@@ -580,12 +594,12 @@ class PocketCasts:
         Raises:
             PocketCastsError: The play_next request itself failed.
         """
-        data = self._call(_post, "/up_next/play_next", body)
+        data = self._call(_up_next_post, "/up_next/play_next", body)
         uuids = _queued_uuids(data)
         if episode_uuid not in uuids:
             try:
                 data = self._call(
-                    _post, "/up_next/list", dict(UP_NEXT_LIST_PAYLOAD)
+                    _up_next_post, "/up_next/list", dict(UP_NEXT_LIST_PAYLOAD)
                 )
             except PocketCastsError as e:
                 log.warning("reading Up Next after play_next failed: %s", e)
@@ -689,7 +703,7 @@ class PocketCasts:
             # play_next kept an existing copy in place: remove, then re-add.
             try:
                 self._call(
-                    _post,
+                    _up_next_post,
                     "/up_next/remove",
                     {"version": 2, "uuids": [episode_uuid]},
                 )
