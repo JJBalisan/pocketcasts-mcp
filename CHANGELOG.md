@@ -17,6 +17,9 @@ a behaviour, PATCH fixes one.
 - An empty or blank `podcast` argument is refused instead of resolving to
   the first subscription, and a name of one or two letters is no longer
   matched as a substring of any title (#15).
+- Adding or moving an episode whose `/user/episode` reply has a null
+  `duration` or `fileType` no longer fails; the lookup reads only the five
+  fields the queue needs (#21).
 
 ## [1.0.4] - 2026-11-20
 

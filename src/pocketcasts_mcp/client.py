@@ -63,6 +63,18 @@ def _post(token: str, path: str, payload: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _user_episode(token: str, episode_uuid: str) -> dict[str, Any]:
+    """POST /user/episode; raises PocketCastsError if the episode is unknown."""
+    try:
+        return _post(token, "/user/episode", {"uuid": episode_uuid})
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code == 404:
+            raise PocketCastsError(
+                f"Episode {episode_uuid} not found (404)."
+            ) from e
+        raise
+
+
 def _queued_uuids(data: dict[str, Any]) -> list[str]:
     """Returns the uuids of an up_next reply in play order, either shape."""
     episodes = data.get("episodes")
@@ -478,13 +490,19 @@ class PocketCasts:
     # -- writes -------------------------------------------------------------
 
     def _episode_payload(self, episode_uuid: str) -> dict[str, Any]:
-        ep = self._call(pc_podcasts.get_user_episode, episode_uuid)
+        """Returns the five fields Up Next needs to queue an episode.
+
+        Reads /user/episode as a plain dict: the library's typed
+        get_user_episode also requires duration and fileType, which the
+        queue does not use.
+        """
+        ep = self._call(_user_episode, episode_uuid)
         payload = {
-            "uuid": ep.uuid,
-            "title": ep.title,
-            "url": ep.url,
-            "podcast": ep.podcast_uuid,
-            "published": ep.published,
+            "uuid": ep.get("uuid"),
+            "title": ep.get("title"),
+            "url": ep.get("url"),
+            "podcast": ep.get("podcastUuid"),
+            "published": ep.get("published"),
         }
         missing = [k for k, v in payload.items() if not v]
         if missing:
