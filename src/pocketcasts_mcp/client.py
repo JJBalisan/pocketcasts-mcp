@@ -149,7 +149,14 @@ class PocketCasts:
         try:
             return fn(token, *args, **kwargs)
         except pc_exceptions.PocketCastsAuthError as e:
-            raise _AuthFailureError(str(e), token) from e
+            # get_subscribed_podcasts wraps every HTTP status in this type.
+            status = (getattr(e, "details", None) or {}).get("status_code")
+            if status is None or status == 401:
+                raise _AuthFailureError(str(e), token) from e
+            response = str(e.details.get("response") or "")
+            raise PocketCastsError(
+                f"Pocket Casts HTTP {status}: {response[:200]}"
+            ) from e
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 401:
                 raise _AuthFailureError("HTTP 401", token) from e
