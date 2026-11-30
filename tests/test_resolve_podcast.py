@@ -83,13 +83,6 @@ def test_titles_are_fetched_once(pc, api):
     assert len(api.calls_to(PODCAST_LIST)) == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "ambiguous substring query silently resolves to the first"
-        " subscription in list order instead of refusing"
-    ),
-)
 @pytest.mark.parametrize(
     "order",
     [(DAILY_SHOW, TECH), (TECH, DAILY_SHOW)],

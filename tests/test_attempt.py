@@ -175,14 +175,6 @@ def test_podcast_list_401_is_refreshed_and_retried(pc, api):
     assert api.tokens_issued == 2
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "library wraps 429/5xx from /user/podcast/list as PocketCastsAuthError;"
-        " _attempt treats it as a 401, refreshes needlessly and says log in"
-        " again"
-    ),
-)
 @pytest.mark.parametrize("status", [429, 503])
 def test_podcast_list_outage_is_not_reported_as_log_in_again(pc, api, status):
     api.route("/user/podcast/list", httpx.Response(status, text="busy"))
