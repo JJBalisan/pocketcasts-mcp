@@ -384,6 +384,21 @@ class PocketCasts:
             "episodes": rows,
         }
 
+    def _unread_result(
+        self, error: PocketCastsError, **extra: Any
+    ) -> dict[str, Any]:
+        """Result for an applied write when the queue could not be read."""
+        return {
+            **extra,
+            "count": None,
+            "server_modified": None,
+            "episodes": None,
+            "warning": (
+                "The change was applied, but the updated queue could not "
+                f"be read ({error}). Call get_up_next to see it."
+            ),
+        }
+
     def up_next(self) -> dict[str, Any]:
         """Returns the Up Next queue in play order.
 
@@ -461,25 +476,41 @@ class PocketCasts:
             {"version": 2, "uuids": list(episode_uuids)},
         )
         if not data.get("episodes"):
-            data = self._call(
-                _post, "/up_next/list", dict(UP_NEXT_LIST_PAYLOAD)
-            )
+            try:
+                data = self._call(
+                    _post, "/up_next/list", dict(UP_NEXT_LIST_PAYLOAD)
+                )
+            except PocketCastsError as e:
+                # The remove was applied; only the read after it failed.
+                log.warning("reading Up Next after a remove failed: %s", e)
+                return self._unread_result(e, removed=list(episode_uuids))
         return self._queue_result(data, removed=list(episode_uuids))
 
     def _play_next(
         self, body: dict[str, Any], episode_uuid: str
-    ) -> tuple[dict[str, Any], list[str]]:
+    ) -> tuple[dict[str, Any], list[str] | PocketCastsError]:
         """POSTs play_next; returns the queue and its uuids in play order.
 
         Reads /up_next/list as well when the reply does not show the episode,
         so the caller can verify where it landed.
+
+        Returns:
+            The queue and its uuids. If play_next was applied but the read
+            after it failed, the read's error takes the place of the uuids.
+
+        Raises:
+            PocketCastsError: The play_next request itself failed.
         """
         data = self._call(_post, "/up_next/play_next", body)
         uuids = _queued_uuids(data)
         if episode_uuid not in uuids:
-            data = self._call(
-                _post, "/up_next/list", dict(UP_NEXT_LIST_PAYLOAD)
-            )
+            try:
+                data = self._call(
+                    _post, "/up_next/list", dict(UP_NEXT_LIST_PAYLOAD)
+                )
+            except PocketCastsError as e:
+                log.warning("reading Up Next after play_next failed: %s", e)
+                return data, e
             uuids = _queued_uuids(data)
         return data, uuids
 
@@ -489,7 +520,7 @@ class PocketCasts:
         episode_uuid: str,
         removed: bool,
         remove_error: PocketCastsError | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, Any] | PocketCastsError:
         """Queues an episode with play_next, retrying once; verifies it.
 
         Args:
@@ -498,8 +529,16 @@ class PocketCasts:
             removed: True only if the episode is known to have been queued
                 and then removed; otherwise the error says it may have been.
             remove_error: The failed remove call, quoted in the error.
+
+        Returns:
+            The queue showing the episode, or, if play_next was applied but
+            no read after it succeeded, the error from that read.
+
+        Raises:
+            PocketCastsError: The episode could not be put back.
         """
         error: PocketCastsError | None = None
+        unread: PocketCastsError | None = None
         for _ in range(2):
             try:
                 data, uuids = self._play_next(body, episode_uuid)
@@ -507,8 +546,14 @@ class PocketCasts:
                 log.warning("re-adding %s failed: %s", episode_uuid, e)
                 error = e
                 continue
+            if isinstance(uuids, PocketCastsError):
+                unread = uuids
+                continue
             if episode_uuid in uuids:
                 return data
+            unread = None  # The queue was read and the episode is missing.
+        if unread is not None:
+            return unread
         detail = f" ({error})" if error else ""
         name = f"{body['episode']['title']!r} ({episode_uuid})"
         if removed:
@@ -547,6 +592,10 @@ class PocketCasts:
         payload = self._episode_payload(episode_uuid)
         body = {"version": 2, "episode": payload}
         data, uuids = self._play_next(body, episode_uuid)
+        if isinstance(uuids, PocketCastsError):
+            # Applied, but where it landed is unknown: removing it now
+            # could not be checked either, so stop here.
+            return self._unread_result(uuids, moved_to_front=payload["title"])
         if uuids.count(episode_uuid) != 1 or uuids.index(episode_uuid) > 1:
             # play_next kept an existing copy in place: remove, then re-add.
             try:
@@ -559,7 +608,12 @@ class PocketCasts:
                 # The remove may have applied before failing; put it back.
                 self._readd(body, episode_uuid, removed=False, remove_error=e)
                 raise
-            data = self._readd(
+            readded = self._readd(
                 body, episode_uuid, removed=episode_uuid in uuids
             )
+            if isinstance(readded, PocketCastsError):
+                return self._unread_result(
+                    readded, moved_to_front=payload["title"]
+                )
+            data = readded
         return self._queue_result(data, moved_to_front=payload["title"])
