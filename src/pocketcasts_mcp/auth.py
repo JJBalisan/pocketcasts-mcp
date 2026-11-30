@@ -33,6 +33,20 @@ AUTH_HINT = (
 _REFUSED_STATUSES = (400, 401)
 
 log = logging.getLogger(__name__)
+# Library errors embed the whole server reply; messages quote this much.
+ERROR_TEXT_LIMIT = 200
+
+
+def brief_error(error: BaseException) -> str:
+    """Returns str(error), cut to ERROR_TEXT_LIMIT characters.
+
+    api-pocketcasts errors format their whole details dict, which can hold
+    a full HTML error page, into str().
+    """
+    text = str(error)
+    if len(text) <= ERROR_TEXT_LIMIT:
+        return text
+    return text[:ERROR_TEXT_LIMIT] + "..."
 
 
 class NotLoggedIn(RuntimeError):  # noqa: N818 - public name; rename deferred
@@ -147,14 +161,15 @@ class TokenManager:
                 status = cause.response.status_code
                 if status in _REFUSED_STATUSES:
                     raise NotLoggedIn(
-                        f"Pocket Casts refused the stored refresh token ({e}). "
+                        "Pocket Casts refused the stored refresh token "
+                        f"({brief_error(e)}). "
                         "Run `pocketcasts-mcp-auth` again."
                     ) from e
                 reason = f"HTTP {status}"
             elif cause is not None:
-                reason = f"{type(cause).__name__}: {cause}"
+                reason = f"{type(cause).__name__}: {brief_error(cause)}"
             else:
-                reason = str(e)
+                reason = brief_error(e)
             raise RefreshUnavailableError(
                 "Pocket Casts could not refresh the session right now "
                 f"({reason}). Try again shortly; the stored login is "

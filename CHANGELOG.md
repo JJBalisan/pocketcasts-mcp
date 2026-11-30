@@ -20,6 +20,9 @@ a behaviour, PATCH fixes one.
 - Adding or moving an episode whose `/user/episode` reply has a null
   `duration` or `fileType` no longer fails; the lookup reads only the five
   fields the queue needs (#21).
+- Error messages quote at most 200 characters of an api-pocketcasts
+  error, so a 5xx HTML page or a failed validation no longer puts
+  kilobytes into a tool error or the `NotLoggedIn` message (#26).
 
 ## [1.0.4] - 2026-11-20
 

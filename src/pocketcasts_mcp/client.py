@@ -167,7 +167,7 @@ class PocketCasts:
             # get_subscribed_podcasts wraps every HTTP status in this type.
             status = (getattr(e, "details", None) or {}).get("status_code")
             if status is None or status == 401:
-                raise _AuthFailureError(str(e), token) from e
+                raise _AuthFailureError(auth.brief_error(e), token) from e
             response = str(e.details.get("response") or "")
             raise PocketCastsError(
                 f"Pocket Casts HTTP {status}: {response[:200]}"
@@ -186,8 +186,10 @@ class PocketCasts:
         except pc_exceptions.PocketCastsAPIError as e:
             details = getattr(e, "details", None) or {}
             if details.get("status_code") == 401:
-                raise _AuthFailureError(str(e), token) from e
-            raise PocketCastsError(f"Pocket Casts API error: {e}") from e
+                raise _AuthFailureError(auth.brief_error(e), token) from e
+            raise PocketCastsError(
+                f"Pocket Casts API error: {auth.brief_error(e)}"
+            ) from e
 
     def podcast_titles(self, refresh: bool = False) -> dict[str, str]:
         """Returns subscribed podcast titles by uuid, cached after first use.
