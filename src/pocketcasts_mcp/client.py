@@ -31,6 +31,9 @@ QUEUE_FIELDS = ("uuid", "title", "url", "podcast", "published")
 # A fuzzy podcast lookup refetches the subscription list only when the
 # cached copy is older than this many seconds.
 TITLES_TTL_SECONDS = 60.0
+# A name shorter than this is not matched as a substring of a title, since
+# one or two letters occur in almost every title.
+MIN_SUBSTRING_CHARS = 3
 
 
 def _post(token: str, path: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -82,7 +85,7 @@ def _best_title_matches(
             if needle == t
             else (
                 0.95
-                if needle in t
+                if len(needle) >= MIN_SUBSTRING_CHARS and needle in t
                 else difflib.SequenceMatcher(None, needle, t).ratio()
             )
         )
@@ -257,9 +260,14 @@ class PocketCasts:
             The podcast's (uuid, title).
 
         Raises:
-            PocketCastsError: No subscribed podcast matches well enough,
-                or several tie for the best match.
+            PocketCastsError: The name is blank, no subscribed podcast
+                matches well enough, or several tie for the best match.
         """
+        if not podcast.strip():
+            raise PocketCastsError(
+                "The podcast name is empty. Pass a subscribed podcast's "
+                "title or uuid."
+            )
         titles = self.podcast_titles()
         if podcast in titles:
             return podcast, titles[podcast]

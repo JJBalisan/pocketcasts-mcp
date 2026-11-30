@@ -12,6 +12,12 @@ a behaviour, PATCH fixes one.
 
 ## [Unreleased]
 
+### Fixed
+
+- An empty or blank `podcast` argument is refused instead of resolving to
+  the first subscription, and a name of one or two letters is no longer
+  matched as a substring of any title (#15).
+
 ## [1.0.4] - 2026-11-20
 
 ### Fixed
