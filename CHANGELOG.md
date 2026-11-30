@@ -12,8 +12,26 @@ a behaviour, PATCH fixes one.
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-11-30
+
 ### Fixed
 
+- `remove_from_up_next` and `move_to_front` no longer report failure, or
+  say the episode was lost, when the write was applied and only the queue
+  read after it failed. They return null `episodes` and `count` with a
+  `warning` saying what is known; a move whose first `play_next` cannot
+  be checked stops there, without removing the episode (#29).
+- A podcast title that matches several subscriptions equally well is
+  refused with an error naming the candidates and asking for the uuid,
+  instead of resolving to the first one in API order (#16).
+- A 429 or 5xx from the podcast list is reported as a Pocket Casts HTTP
+  error instead of refreshing the token and asking you to log in again.
+  Only a 401, or an error with no status, triggers the refresh, so a 403
+  no longer does (#18).
+- Up Next tools no longer fail when podcast titles cannot be fetched
+  after the queue call succeeded: `get_up_next` and the write tools
+  return the queue with null `podcast_title` and a `warning` key naming
+  the error (#19).
 - An empty or blank `podcast` argument is refused instead of resolving to
   the first subscription, and a name of one or two letters is no longer
   matched as a substring of any title (#15).
@@ -96,7 +114,8 @@ a behaviour, PATCH fixes one.
 - Hermetic test suite (fakes for the keychain and the Pocket Casts API) and
   `tests/ci.sh`, the whole CI as one script.
 
-[Unreleased]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.4...HEAD
+[Unreleased]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.5...HEAD
+[1.0.5]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.1...v1.0.2
