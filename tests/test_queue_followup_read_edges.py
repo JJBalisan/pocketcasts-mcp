@@ -125,3 +125,69 @@ def test_failed_remove_during_move_still_raises(pc, api, queue):
 
     with pytest.raises(client.PocketCastsError, match="remove broke"):
         pc.move_to_front("ep-4")
+
+
+def ignored_with_empty_reply(request):
+    """A play_next that returns 200 but does not queue the episode."""
+    del request  # Unused.
+    return {"serverModified": 1, "episodes": []}
+
+
+def test_readd_seen_missing_then_unread_still_raises(pc, api, queue):
+    # A read showed a 200 play_next did not put the episode back, so a
+    # later unread attempt is no evidence that it is back.
+    queue.play_next_moves = False
+    api.route("/up_next/play_next", queue._play_next, ignored_with_empty_reply)
+    api.route("/up_next/list", lambda req: queue._reply(), LIST_DOWN)
+
+    with pytest.raises(client.PocketCastsError, match="could not be added"):
+        pc.move_to_front("ep-4")
+    assert queue.uuids() == ["ep-1", "ep-2", "ep-3"]
+
+
+def test_unread_readd_does_not_claim_the_move_was_applied(pc, api, queue):
+    queue.play_next_moves = False
+    api.route("/up_next/play_next", queue._play_next, ignored_with_empty_reply)
+    api.route("/up_next/list", LIST_DOWN)
+
+    result = pc.move_to_front("ep-4")
+
+    warning = result["warning"]
+    assert "applied" not in warning
+    assert "was removed" in warning
+    assert "add_to_up_next" in warning
+
+
+def test_unread_first_play_next_does_not_claim_a_move(pc, api, queue):
+    queue.play_next_moves = False
+    api.route("/up_next/play_next", ignored_with_empty_reply)
+    api.route("/up_next/list", LIST_DOWN)
+
+    result = pc.move_to_front("ep-4")
+
+    assert queue.uuids() == QUEUED
+    assert "applied" not in result["warning"]
+    assert "not removed" in result["warning"]
+    assert api.calls_to("/up_next/remove") == []
+
+
+def test_failed_remove_with_unread_readd_says_to_check(pc, api, queue):
+    queue.play_next_moves = False
+
+    def remove_then_fail(request):
+        queue._remove(request)
+        return httpx.Response(500, text="remove broke")
+
+    api.route("/up_next/remove", remove_then_fail)
+    api.route(
+        "/up_next/play_next",
+        queue._play_next,
+        applied_with_empty_reply(queue._play_next),
+    )
+    api.route("/up_next/list", LIST_DOWN)
+
+    with pytest.raises(client.PocketCastsError) as exc_info:
+        pc.move_to_front("ep-4")
+    message = str(exc_info.value)
+    assert "remove broke" in message
+    assert "get_up_next" in message
