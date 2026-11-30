@@ -31,6 +31,9 @@ QUEUE_FIELDS = ("uuid", "title", "url", "podcast", "published")
 # A fuzzy podcast lookup refetches the subscription list only when the
 # cached copy is older than this many seconds.
 TITLES_TTL_SECONDS = 60.0
+# A name shorter than this is not matched as a substring of a title, since
+# one or two letters occur in almost every title.
+MIN_SUBSTRING_CHARS = 3
 
 
 def _post(token: str, path: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -60,6 +63,18 @@ def _post(token: str, path: str, payload: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _user_episode(token: str, episode_uuid: str) -> dict[str, Any]:
+    """POST /user/episode; raises PocketCastsError if the episode is unknown."""
+    try:
+        return _post(token, "/user/episode", {"uuid": episode_uuid})
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code == 404:
+            raise PocketCastsError(
+                f"Episode {episode_uuid} not found (404)."
+            ) from e
+        raise
+
+
 def _queued_uuids(data: dict[str, Any]) -> list[str]:
     """Returns the uuids of an up_next reply in play order, either shape."""
     episodes = data.get("episodes")
@@ -82,7 +97,7 @@ def _best_title_matches(
             if needle == t
             else (
                 0.95
-                if needle in t
+                if len(needle) >= MIN_SUBSTRING_CHARS and needle in t
                 else difflib.SequenceMatcher(None, needle, t).ratio()
             )
         )
@@ -152,7 +167,7 @@ class PocketCasts:
             # get_subscribed_podcasts wraps every HTTP status in this type.
             status = (getattr(e, "details", None) or {}).get("status_code")
             if status is None or status == 401:
-                raise _AuthFailureError(str(e), token) from e
+                raise _AuthFailureError(auth.brief_error(e), token) from e
             response = str(e.details.get("response") or "")
             raise PocketCastsError(
                 f"Pocket Casts HTTP {status}: {response[:200]}"
@@ -171,8 +186,10 @@ class PocketCasts:
         except pc_exceptions.PocketCastsAPIError as e:
             details = getattr(e, "details", None) or {}
             if details.get("status_code") == 401:
-                raise _AuthFailureError(str(e), token) from e
-            raise PocketCastsError(f"Pocket Casts API error: {e}") from e
+                raise _AuthFailureError(auth.brief_error(e), token) from e
+            raise PocketCastsError(
+                f"Pocket Casts API error: {auth.brief_error(e)}"
+            ) from e
 
     def podcast_titles(self, refresh: bool = False) -> dict[str, str]:
         """Returns subscribed podcast titles by uuid, cached after first use.
@@ -257,9 +274,14 @@ class PocketCasts:
             The podcast's (uuid, title).
 
         Raises:
-            PocketCastsError: No subscribed podcast matches well enough,
-                or several tie for the best match.
+            PocketCastsError: The name is blank, no subscribed podcast
+                matches well enough, or several tie for the best match.
         """
+        if not podcast.strip():
+            raise PocketCastsError(
+                "The podcast name is empty. Pass a subscribed podcast's "
+                "title or uuid."
+            )
         titles = self.podcast_titles()
         if podcast in titles:
             return podcast, titles[podcast]
@@ -470,13 +492,19 @@ class PocketCasts:
     # -- writes -------------------------------------------------------------
 
     def _episode_payload(self, episode_uuid: str) -> dict[str, Any]:
-        ep = self._call(pc_podcasts.get_user_episode, episode_uuid)
+        """Returns the five fields Up Next needs to queue an episode.
+
+        Reads /user/episode as a plain dict: the library's typed
+        get_user_episode also requires duration and fileType, which the
+        queue does not use.
+        """
+        ep = self._call(_user_episode, episode_uuid)
         payload = {
-            "uuid": ep.uuid,
-            "title": ep.title,
-            "url": ep.url,
-            "podcast": ep.podcast_uuid,
-            "published": ep.published,
+            "uuid": ep.get("uuid"),
+            "title": ep.get("title"),
+            "url": ep.get("url"),
+            "podcast": ep.get("podcastUuid"),
+            "published": ep.get("published"),
         }
         missing = [k for k, v in payload.items() if not v]
         if missing:

@@ -25,7 +25,9 @@ was verified live not to create duplicates.
 
 The four `up_next/*` calls bypass the library's typed models on purpose: Pocket
 Casts added an `alternateEnclosures` field in 2026 that the frozen `attrs`
-models reject. Raw dicts are parsed leniently instead.
+models reject. Raw dicts are parsed leniently instead. The `/user/episode`
+lookup before a queue write does the same, since the typed model also
+requires `duration` and `fileType`, which the queue does not use.
 
 ## Setup
 
