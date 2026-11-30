@@ -616,8 +616,9 @@ class PocketCasts:
     ) -> dict[str, Any] | PocketCastsError:
         """Queues an episode with play_next, retrying once; verifies it.
 
-        A play_next that was accepted but could not be read back is not
-        sent again; the second try only reads the queue.
+        Sends play_next at most twice. One that was accepted but could not
+        be read back is not sent again until a further read shows the
+        episode missing; if that read fails too, the retries stop.
 
         Args:
             body: The play_next request body.
@@ -638,9 +639,12 @@ class PocketCasts:
         error: PocketCastsError | None = None
         unread: PocketCastsError | None = None
         seen_missing = False
-        for _ in range(2):
+        sends = 0
+        while sends < 2 or unread is not None:
             if unread is not None:
                 # play_next was accepted: read again rather than resend it.
+                # A second failed read ends the retries; a read showing the
+                # episode missing allows another send.
                 try:
                     data = self._call(
                         _up_next_post,
@@ -649,10 +653,11 @@ class PocketCasts:
                     )
                 except PocketCastsError as e:
                     unread = e
-                    continue
+                    break
                 unread = None
                 uuids = _queued_uuids(data)
             else:
+                sends += 1
                 try:
                     data, uuids = self._play_next(body, episode_uuid)
                 except PocketCastsError as e:

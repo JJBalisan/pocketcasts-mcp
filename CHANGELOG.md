@@ -28,7 +28,8 @@ a behaviour, PATCH fixes one.
   only `get_up_next`'s (#22).
 - `move_to_front` no longer sends `play_next` again when the re-add was
   accepted but the queue could not be read afterwards; it reads the queue
-  once more instead (#32).
+  once more instead, and sends it again only if that read shows the
+  episode missing (#32).
 
 ## [1.0.4] - 2026-11-20
 
