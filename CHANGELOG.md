@@ -26,6 +26,9 @@ a behaviour, PATCH fixes one.
 - A write whose Up Next reply uses the legacy `order` + `episodes{}` shape
   no longer reports an empty queue; every up_next reply is normalised, not
   only `get_up_next`'s (#22).
+- `move_to_front` no longer sends `play_next` again when the re-add was
+  accepted but the queue could not be read afterwards; it reads the queue
+  once more instead (#32).
 
 ## [1.0.4] - 2026-11-20
 

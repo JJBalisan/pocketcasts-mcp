@@ -616,6 +616,9 @@ class PocketCasts:
     ) -> dict[str, Any] | PocketCastsError:
         """Queues an episode with play_next, retrying once; verifies it.
 
+        A play_next that was accepted but could not be read back is not
+        sent again; the second try only reads the queue.
+
         Args:
             body: The play_next request body.
             episode_uuid: The episode being put back.
@@ -636,15 +639,29 @@ class PocketCasts:
         unread: PocketCastsError | None = None
         seen_missing = False
         for _ in range(2):
-            try:
-                data, uuids = self._play_next(body, episode_uuid)
-            except PocketCastsError as e:
-                log.warning("re-adding %s failed: %s", episode_uuid, e)
-                error = e
-                continue
-            if isinstance(uuids, PocketCastsError):
-                unread = uuids
-                continue
+            if unread is not None:
+                # play_next was accepted: read again rather than resend it.
+                try:
+                    data = self._call(
+                        _up_next_post,
+                        "/up_next/list",
+                        dict(UP_NEXT_LIST_PAYLOAD),
+                    )
+                except PocketCastsError as e:
+                    unread = e
+                    continue
+                unread = None
+                uuids = _queued_uuids(data)
+            else:
+                try:
+                    data, uuids = self._play_next(body, episode_uuid)
+                except PocketCastsError as e:
+                    log.warning("re-adding %s failed: %s", episode_uuid, e)
+                    error = e
+                    continue
+                if isinstance(uuids, PocketCastsError):
+                    unread = uuids
+                    continue
             if episode_uuid in uuids:
                 return data
             seen_missing = True
