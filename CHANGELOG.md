@@ -12,6 +12,8 @@ a behaviour, PATCH fixes one.
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-10
+
 ### Fixed
 
 - The version line at start-up no longer hangs the server when git hangs:
@@ -121,7 +123,8 @@ a behaviour, PATCH fixes one.
 - Hermetic test suite (fakes for the keychain and the Pocket Casts API) and
   `tests/ci.sh`, the whole CI as one script.
 
-[Unreleased]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.5...HEAD
+[Unreleased]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.6...HEAD
+[1.0.6]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.2...v1.0.3
