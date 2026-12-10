@@ -11,9 +11,11 @@ is `v1.0.0-0-gabc1234` on a release, `v1.0.0-3-gdef5678` three commits past
 it, `abc1234` before the first tag, with `-dirty` appended while the tree
 has local changes, or `unknown` when git cannot answer.
 
-git is called by absolute path: Claude Desktop starts the server with a
-minimal PATH. /usr/bin/git resolves through a full Xcode on this Mac, so
-there is no command-line-tools dialog for a background process to hang on.
+git is looked up in /usr/bin first, then on PATH: Claude Desktop starts
+the server with a minimal PATH, and /usr/bin/git resolves through a full
+Xcode on a Mac. The call gets no stdin and a GIT_TIMEOUT_SECONDS limit, so
+a git that hangs (a licence prompt after an OS update, a stuck filesystem)
+gives "unknown" instead of blocking start-up.
 
 The module has no imports from the package, so scripts/ can run it as a
 file (`python3 -I .../version.py`) and read the same string.
@@ -22,6 +24,7 @@ file (`python3 -I .../version.py`) and read the same string.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 
 # src/pocketcasts_mcp/version.py -> the checkout. realpath follows the
@@ -29,6 +32,7 @@ import subprocess
 REPO = os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 )
+GIT_TIMEOUT_SECONDS = 5
 
 
 def repo_version() -> str:
@@ -44,10 +48,14 @@ def repo_version() -> str:
     pinned = os.environ.get("REPO_VERSION")
     if pinned:
         return pinned
+    search = os.pathsep.join(["/usr/bin", os.environ.get("PATH", os.defpath)])
+    git = shutil.which("git", path=search)
+    if git is None:
+        return "unknown"
     try:
         described = subprocess.run(  # noqa: S603 - fixed argv, no shell.
             [
-                "/usr/bin/git",
+                git,
                 "-C",
                 REPO,
                 "describe",
@@ -56,11 +64,17 @@ def repo_version() -> str:
                 "--dirty",
                 "--always",
             ],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             check=True,
+            timeout=GIT_TIMEOUT_SECONDS,
         ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
+    except (
+        OSError,
+        subprocess.CalledProcessError,
+        subprocess.TimeoutExpired,
+    ):
         return "unknown"
     return described or "unknown"
 

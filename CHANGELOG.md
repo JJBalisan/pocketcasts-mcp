@@ -12,6 +12,13 @@ a behaviour, PATCH fixes one.
 
 ## [Unreleased]
 
+### Fixed
+
+- The version line at start-up no longer hangs the server when git hangs:
+  `git describe` gets no stdin and a 5 s limit, and gives `unknown` on a
+  timeout. git is looked up in /usr/bin first, then on PATH, so a git
+  installed elsewhere is found (#25).
+
 ## [1.0.5] - 2026-11-30
 
 ### Fixed
