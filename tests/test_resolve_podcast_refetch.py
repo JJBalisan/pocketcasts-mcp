@@ -1,8 +1,8 @@
-"""resolve_podcast refetches on a miss or weak match inside the TTL (#14).
+"""resolve_podcast refetches on a miss or weak match (#14).
 
 A show subscribed after the title cache was filled must be found without
-waiting for TITLES_TTL_SECONDS, but the subscription list is fetched at
-most once per TITLES_REFETCH_MIN_INTERVAL_SECONDS.
+waiting out the old 60 s cache lifetime, but the subscription list is
+fetched at most once per TITLES_REFETCH_MIN_INTERVAL_SECONDS.
 """
 
 from __future__ import annotations
@@ -40,9 +40,8 @@ def list_calls(api):
     return len(api.calls_to(PODCAST_LIST))
 
 
-def test_interval_is_a_few_seconds_and_inside_the_ttl():
+def test_interval_is_a_few_seconds():
     assert 0 < interval() <= 10
-    assert interval() < client.TITLES_TTL_SECONDS
 
 
 def test_miss_inside_the_ttl_refetches_and_finds_the_new_show(pc, api, clock):
@@ -132,7 +131,7 @@ def test_failed_refetch_counts_towards_the_limit(pc, api, clock):
         httpx.Response(503, text="unavailable"),
     )
     pc.subscriptions()
-    clock[0] += client.TITLES_TTL_SECONDS
+    clock[0] += interval()
 
     assert pc.resolve_podcast("the dialy") == DAILY
     assert list_calls(api) == 2
