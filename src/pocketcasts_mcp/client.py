@@ -32,10 +32,6 @@ QUEUE_FIELDS = ("uuid", "title", "url", "podcast", "published")
 # refetches the subscription list, but at most once per this many seconds
 # since the last fetch or refetch attempt (#14).
 TITLES_REFETCH_MIN_INTERVAL_SECONDS = 5.0
-# Before #14, a lookup refetched only once the cache was this many seconds
-# old. resolve_podcast no longer reads it; tests still move their fake clock
-# by it to force a refetch.
-TITLES_TTL_SECONDS = 60.0
 # A name shorter than this is not matched as a substring of a title, since
 # one or two letters occur in almost every title.
 MIN_SUBSTRING_CHARS = 3
