@@ -153,9 +153,10 @@ def test_fuzzy_lookup_within_ttl_does_not_refetch(pc, api, clock):
         fakes.podcast_list_reply([DAILY, HISTORY]),
     )
     pc.resolve_podcast("the daily")
-    clock[0] += client.TITLES_TTL_SECONDS - 1
+    clock[0] += client.TITLES_REFETCH_MIN_INTERVAL_SECONDS - 1
 
-    # A fresh cache is trusted: no refetch, so the new show is not seen yet.
+    # Inside the refetch interval the cache is trusted, so the new show is
+    # not seen yet. Past it, a miss refetches even inside the TTL (#14).
     with pytest.raises(client.PocketCastsError, match="No subscribed podcast"):
         pc.resolve_podcast("Hardcore History")
     assert pc.resolve_podcast("the dialy") == DAILY
