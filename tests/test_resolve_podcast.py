@@ -33,8 +33,8 @@ def clock(monkeypatch):
 
 
 def expire_titles(clock):
-    """Moves the clock past the title cache's lifetime."""
-    clock[0] += client.TITLES_TTL_SECONDS
+    """Moves the clock far enough for a weak match to refetch."""
+    clock[0] += client.TITLES_REFETCH_MIN_INTERVAL_SECONDS
 
 
 def test_uuid_is_returned_as_is(pc, api):

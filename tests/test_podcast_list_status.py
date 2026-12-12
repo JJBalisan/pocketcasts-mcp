@@ -124,7 +124,7 @@ def test_stale_lookup_falls_back_without_refresh_on_outage(
         httpx.Response(503, text="busy"),
     )
     pc.podcast_titles()
-    now[0] += client.TITLES_TTL_SECONDS
+    now[0] += client.TITLES_REFETCH_MIN_INTERVAL_SECONDS
 
     assert pc.resolve_podcast("hardcore") == ("pod-h", "Hardcore History")
     assert api.tokens_issued == 1

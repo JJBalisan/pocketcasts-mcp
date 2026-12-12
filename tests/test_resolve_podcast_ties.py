@@ -86,7 +86,7 @@ def test_ambiguous_stale_match_is_refused_when_refetch_fails(
         httpx.Response(503, text="unavailable"),
     )
     pc.resolve_podcast("pod-tech")
-    now[0] += client.TITLES_TTL_SECONDS
+    now[0] += client.TITLES_REFETCH_MIN_INTERVAL_SECONDS
 
     with pytest.raises(client.PocketCastsError, match="more than one"):
         pc.resolve_podcast("daily")
@@ -103,6 +103,6 @@ def test_refetch_that_removes_the_tie_resolves(pc, api, monkeypatch):
         fakes.podcast_list_reply([TECH]),
     )
     pc.resolve_podcast("pod-tech")
-    now[0] += client.TITLES_TTL_SECONDS
+    now[0] += client.TITLES_REFETCH_MIN_INTERVAL_SECONDS
 
     assert pc.resolve_podcast("daily") == TECH
