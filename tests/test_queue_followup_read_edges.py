@@ -138,7 +138,12 @@ def test_readd_seen_missing_then_unread_still_raises(pc, api, queue):
     # later unread attempt is no evidence that it is back.
     queue.play_next_moves = False
     api.route("/up_next/play_next", queue._play_next, ignored_with_empty_reply)
-    api.route("/up_next/list", lambda req: queue._reply(), LIST_DOWN)
+    api.route(
+        "/up_next/list",
+        lambda req: queue._reply(),
+        lambda req: queue._reply(),
+        LIST_DOWN,
+    )
 
     with pytest.raises(client.PocketCastsError, match="could not be added"):
         pc.move_to_front("ep-4")

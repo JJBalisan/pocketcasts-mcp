@@ -28,8 +28,13 @@ API = "https://api.pocketcasts.com"
 # The web player's request shape; returns the ordered list format.
 UP_NEXT_LIST_PAYLOAD = {"version": 2, "model": "webplayer"}
 QUEUE_FIELDS = ("uuid", "title", "url", "podcast", "published")
-# A fuzzy podcast lookup refetches the subscription list only when the
-# cached copy is older than this many seconds.
+# A podcast lookup that misses or only fuzzily matches the cached titles
+# refetches the subscription list, but at most once per this many seconds
+# since the last fetch or refetch attempt (#14).
+TITLES_REFETCH_MIN_INTERVAL_SECONDS = 5.0
+# Before #14, a lookup refetched only once the cache was this many seconds
+# old. resolve_podcast no longer reads it; tests still move their fake clock
+# by it to force a refetch.
 TITLES_TTL_SECONDS = 60.0
 # A name shorter than this is not matched as a substring of a title, since
 # one or two letters occur in almost every title.
@@ -151,6 +156,7 @@ class PocketCasts:
         self._tokens = auth.TokenManager()
         self._podcast_titles: dict[str, str] | None = None
         self._titles_fetched_at = float("-inf")
+        self._titles_refetch_tried_at = float("-inf")
 
     # -- plumbing -----------------------------------------------------------
 
@@ -282,9 +288,11 @@ class PocketCasts:
 
         A title cache filled by an earlier call may predate a new
         subscription, so anything short of a uuid or exact-title hit in it
-        is looked up once more in a freshly fetched list, unless the cache
-        is under TITLES_TTL_SECONDS old. If that refetch fails, a good
-        enough match in the cache is used instead.
+        is looked up once more in a freshly fetched list. The list is
+        fetched at most once per TITLES_REFETCH_MIN_INTERVAL_SECONDS, counting
+        from the last fetch or refetch attempt, so a lookup inside that
+        interval uses the cache. If the refetch fails, a good enough match
+        in the cache is used instead.
 
         Args:
             podcast: A subscribed podcast's uuid, or its title or part of it.
@@ -305,8 +313,13 @@ class PocketCasts:
         if podcast in titles:
             return podcast, titles[podcast]
         score, matches = _best_title_matches(podcast, titles)
-        stale = time.monotonic() - self._titles_fetched_at >= TITLES_TTL_SECONDS
-        if stale and score < 1.0:
+        now = time.monotonic()
+        last = max(self._titles_fetched_at, self._titles_refetch_tried_at)
+        due = now - last >= TITLES_REFETCH_MIN_INTERVAL_SECONDS
+        if due and score < 1.0:
+            # Counted before the call, so a failing list is not retried on
+            # every lookup.
+            self._titles_refetch_tried_at = now
             try:
                 titles = self.podcast_titles(refresh=True)
             except PocketCastsError as e:
@@ -698,6 +711,9 @@ class PocketCasts:
         the episode and add it again, retrying the re-add once and saying so
         if the episode could not be put back.
 
+        An episode already at position 1, the one playing, is left where it
+        is and nothing is written, since play_next would demote it.
+
         Args:
             episode_uuid: The episode to move.
 
@@ -711,6 +727,20 @@ class PocketCasts:
         payload = self._episode_payload(episode_uuid)
         body = {"version": 2, "episode": payload}
         name = f"{payload['title']!r} ({episode_uuid})"
+        # play_next takes the playing episode out of position 1, so check
+        # first and leave it there. A failed read is no reason to refuse
+        # the move: fall through to play_next as before.
+        try:
+            current = self._call(
+                _up_next_post, "/up_next/list", dict(UP_NEXT_LIST_PAYLOAD)
+            )
+        except PocketCastsError as e:
+            log.warning("reading Up Next before a move failed: %s", e)
+        else:
+            if _queued_uuids(current)[:1] == [episode_uuid]:
+                return self._queue_result(
+                    current, moved_to_front=payload["title"]
+                )
         data, uuids = self._play_next(body, episode_uuid)
         if isinstance(uuids, PocketCastsError):
             # Where it landed is unknown, so a remove could not be checked
