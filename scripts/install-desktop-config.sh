@@ -10,12 +10,14 @@ set -eu
 
 readonly CLAUDE_DIR="${HOME}/Library/Application Support/Claude"
 readonly CONFIG="${CLAUDE_DIR}/claude_desktop_config.json"
-readonly PROJECT="${HOME}/Developer/active/pocketcasts-mcp"
-readonly BIN="${PROJECT}/.venv/bin/pocketcasts-mcp"
-# The checkout this script lives in, for the version line; PROJECT is where
-# the installed server is expected, which is the same tree outside tests.
+# The checkout this script lives in. It names the version line and, by
+# default, the server binary, so a second checkout or a worktree installs
+# itself. PROJECT_DIR overrides where the binary is looked for (tests point
+# it at a fake tree).
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPO
+readonly PROJECT="${PROJECT_DIR:-${REPO}}"
+readonly BIN="${PROJECT}/.venv/bin/pocketcasts-mcp"
 readonly VERSION_PY="${REPO}/src/pocketcasts_mcp/version.py"
 
 #######################################
