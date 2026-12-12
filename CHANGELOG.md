@@ -12,6 +12,25 @@ a behaviour, PATCH fixes one.
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-12
+
+### Fixed
+
+- `move_to_front` on the episode now playing (position 1) leaves the queue
+  as it is instead of demoting that episode; it reads the queue first and
+  sends nothing when the episode is already first (#20).
+- `resolve_podcast` refetches the subscription list on a miss or weak
+  match, at most once per `TITLES_REFETCH_MIN_INTERVAL_SECONDS`, so a show
+  subscribed after the title cache was filled is found rather than an
+  older show with a similar title (#14).
+- `scripts/install-desktop-config.sh` points Claude Desktop at the server
+  in the checkout it runs from (or `PROJECT_DIR`), not one hard-coded
+  path (#24).
+
+### Removed
+
+- The unused `TITLES_TTL_SECONDS` constant (#40).
+
 ## [1.0.6] - 2026-12-10
 
 ### Fixed
@@ -123,7 +142,8 @@ a behaviour, PATCH fixes one.
 - Hermetic test suite (fakes for the keychain and the Pocket Casts API) and
   `tests/ci.sh`, the whole CI as one script.
 
-[Unreleased]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.6...HEAD
+[Unreleased]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.7...HEAD
+[1.0.7]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.3...v1.0.4
