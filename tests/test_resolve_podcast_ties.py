@@ -90,6 +90,9 @@ def test_ambiguous_stale_match_is_refused_when_refetch_fails(
 
     with pytest.raises(client.PocketCastsError, match="more than one"):
         pc.resolve_podcast("daily")
+    # The fill plus the failed refetch: the tie was not just read from the
+    # cache.
+    assert len(api.calls_to(PODCAST_LIST)) == 2
 
 
 def test_refetch_that_removes_the_tie_resolves(pc, api, monkeypatch):

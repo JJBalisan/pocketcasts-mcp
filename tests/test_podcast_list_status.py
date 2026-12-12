@@ -128,3 +128,5 @@ def test_stale_lookup_falls_back_without_refresh_on_outage(
 
     assert pc.resolve_podcast("hardcore") == ("pod-h", "Hardcore History")
     assert api.tokens_issued == 1
+    # The fill plus the failed refetch: the fallback was not just a cache hit.
+    assert len(api.calls_to(PODCAST_LIST)) == 2
