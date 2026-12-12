@@ -318,14 +318,13 @@ def test_move_to_front_puts_back_an_episode_a_failed_remove_took(
 
 
 def test_move_to_front_of_playing_episode_demotes_it(pc, api, queue):
-    # Pins current behaviour: play_next takes the playing episode
-    # out of position 1, so ep-2 becomes the playing episode. Flagged in the
-    # report as a semantics question for JJ rather than xfailed.
+    # The playing episode is already at the front, so it stays at position
+    # 1 and ep-2 does not become the playing episode (#20, JJ 10 Dec 2026).
     lookup(api, "ep-1")
 
     pc.move_to_front("ep-1")
 
-    assert queue.uuids() == ["ep-2", "ep-1", "ep-3", "ep-4"]
+    assert queue.uuids() == ["ep-1", "ep-2", "ep-3", "ep-4"]
 
 
 def test_move_to_front_unknown_episode_touches_nothing(pc, api, queue):
