@@ -61,6 +61,7 @@ def run(home, tmp_path, processes="", pin=PINNED):
         "HOME": str(home),
         "PATH": f"{stub_dir}{os.pathsep}{os.environ['PATH']}",
         "TMPDIR": str(tmp_path),
+        "PROJECT_DIR": str(home / "Developer/active/pocketcasts-mcp"),
     }
     if pin is not None:
         env["REPO_VERSION"] = pin
