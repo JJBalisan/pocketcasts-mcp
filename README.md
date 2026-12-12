@@ -39,8 +39,10 @@ cd ~/Developer/active/pocketcasts-mcp
 .venv/bin/pocketcasts-mcp-auth --check  # verifies the stored session
 ```
 
-Then quit Claude Desktop and run `scripts/install-desktop-config.sh`, or paste
-this into `~/Library/Application Support/Claude/claude_desktop_config.json`:
+Then quit Claude Desktop and run `scripts/install-desktop-config.sh`, which
+points the config at the `.venv` of the checkout the script is in (set
+`PROJECT_DIR` to use another checkout's), or paste this into
+`~/Library/Application Support/Claude/claude_desktop_config.json`:
 
 ```json
 "pocketcasts": {
