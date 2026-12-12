@@ -698,6 +698,9 @@ class PocketCasts:
         the episode and add it again, retrying the re-add once and saying so
         if the episode could not be put back.
 
+        An episode already at position 1, the one playing, is left where it
+        is and nothing is written, since play_next would demote it.
+
         Args:
             episode_uuid: The episode to move.
 
@@ -711,6 +714,20 @@ class PocketCasts:
         payload = self._episode_payload(episode_uuid)
         body = {"version": 2, "episode": payload}
         name = f"{payload['title']!r} ({episode_uuid})"
+        # play_next takes the playing episode out of position 1, so check
+        # first and leave it there. A failed read is no reason to refuse
+        # the move: fall through to play_next as before.
+        try:
+            current = self._call(
+                _up_next_post, "/up_next/list", dict(UP_NEXT_LIST_PAYLOAD)
+            )
+        except PocketCastsError as e:
+            log.warning("reading Up Next before a move failed: %s", e)
+        else:
+            if _queued_uuids(current)[:1] == [episode_uuid]:
+                return self._queue_result(
+                    current, moved_to_front=payload["title"]
+                )
         data, uuids = self._play_next(body, episode_uuid)
         if isinstance(uuids, PocketCastsError):
             # Where it landed is unknown, so a remove could not be checked
