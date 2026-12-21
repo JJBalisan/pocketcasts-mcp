@@ -12,6 +12,11 @@ a behaviour, PATCH fixes one.
 
 ## [Unreleased]
 
+### Changed
+
+- Pin CI checkout to v7.0.1 and write formatted shell files during pre-commit
+  (#46).
+
 ## [1.0.7] - 2026-12-12
 
 ### Fixed
