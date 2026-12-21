@@ -12,6 +12,8 @@ a behaviour, PATCH fixes one.
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-21
+
 ### Changed
 
 - Pin CI checkout to v7.0.1 and write formatted shell files during pre-commit
@@ -147,7 +149,8 @@ a behaviour, PATCH fixes one.
 - Hermetic test suite (fakes for the keychain and the Pocket Casts API) and
   `tests/ci.sh`, the whole CI as one script.
 
-[Unreleased]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.7...HEAD
+[Unreleased]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.8...HEAD
+[1.0.8]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.7...v1.0.8
 [1.0.7]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.4...v1.0.5
