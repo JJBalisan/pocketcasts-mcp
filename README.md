@@ -60,6 +60,11 @@ auth command touches the keychain, macOS may ask to allow access for the venv's
 python; choose Always Allow. Both commands share that interpreter, so one
 approval covers both.
 
+Every client starts its own server on that one keychain entry. A lock on
+`~/Library/Application Support/pocketcasts-mcp/session.lock` (an empty file)
+lets one process at a time refresh, log in or log out. A process that waits
+30 s for it reports an error to retry, not a lost login.
+
 If every call fails with an auth error, run `pocketcasts-mcp-auth` again.
 `pocketcasts-mcp-auth --logout` removes the stored session.
 
