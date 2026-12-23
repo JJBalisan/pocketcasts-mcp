@@ -202,6 +202,23 @@ def test_logout_cannot_slip_into_a_sign_in(
     assert fake_keyring.entries[REFRESH_KEY] == fakes.STORED_REFRESH
 
 
+def test_check_reads_the_session_under_the_lock(monkeypatch, api, capsys):
+    # Read before it, the email could be of an account just replaced.
+    held = []
+    read = auth.keyring.get_password
+
+    def reading(service, key):
+        held.append((key, lock_is_held()))
+        return read(service, key)
+
+    monkeypatch.setattr(auth, "LOCK_WAIT_SECONDS", 0)
+    monkeypatch.setattr(auth.keyring, "get_password", reading)
+
+    assert auth.main(["--check"]) == 0
+    assert {key for key, _ in held} == {auth.KEY_EMAIL, auth.KEY_REFRESH}
+    assert all(under for _, under in held), held
+
+
 def test_unusable_lock_folder_is_a_retryable_error(monkeypatch, tmp_path, api):
     (tmp_path / "file").touch()
     monkeypatch.setattr(auth, "LOCK_DIR", tmp_path / "file")
