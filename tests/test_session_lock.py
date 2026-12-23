@@ -17,6 +17,7 @@ from pocketcasts_mcp import auth
 from tests import fakes, test_auth_cli
 
 TOKEN = fakes.REFRESH_ENDPOINT
+ROTATED = "rt-rotated"
 REFRESH_KEY = (auth.SERVICE, auth.KEY_REFRESH)
 REPO = pathlib.Path(__file__).resolve().parent.parent
 terminal = test_auth_cli.terminal
@@ -149,9 +150,72 @@ def test_killed_holder_frees_the_lock(hung):
     assert auth.TokenManager().refresh() == "tok-1"
 
 
+def lock_is_held():
+    try:
+        with auth.session_lock():
+            return False
+    except auth.RefreshUnavailableError:
+        return True
+
+
+def test_rotated_token_is_saved_under_the_lock(monkeypatch, api):
+    monkeypatch.setattr(auth, "LOCK_WAIT_SECONDS", 0)
+    held = []
+    monkeypatch.setattr(
+        auth, "store_session", lambda *_: held.append(lock_is_held())
+    )
+    api.refresh_reply_token = ROTATED
+
+    auth.TokenManager().refresh()
+
+    assert held == [True]
+
+
+def test_logout_cannot_slip_into_a_sign_in(
+    terminal, monkeypatch, api, fake_keyring
+):
+    monkeypatch.setattr(auth, "LOCK_WAIT_SECONDS", 0)
+    seen = {}
+
+    def typing(prompt):
+        seen["held while typing"] = lock_is_held()
+        return test_auth_cli.TYPED_INPUT
+
+    def reply(request):
+        seen["logout during the request"] = auth.main(["--logout"])
+        return fakes.token_reply("t", refresh="rt-login")
+
+    def save(*session):
+        seen["held while saving"] = lock_is_held()
+
+    monkeypatch.setattr(auth.getpass, "getpass", typing)
+    monkeypatch.setattr(auth, "store_session", save)
+    api.route(test_auth_cli.LOGIN, reply)
+
+    assert auth.main([]) == 0
+
+    assert seen == {
+        "held while typing": False,
+        "logout during the request": 1,
+        "held while saving": True,
+    }
+    assert fake_keyring.entries[REFRESH_KEY] == fakes.STORED_REFRESH
+
+
+def test_unusable_lock_folder_is_a_retryable_error(monkeypatch, tmp_path, api):
+    (tmp_path / "file").touch()
+    monkeypatch.setattr(auth, "LOCK_DIR", tmp_path / "file")
+
+    with pytest.raises(auth.RefreshUnavailableError, match="Cannot open"):
+        auth.TokenManager().refresh()
+    assert api.calls == []
+
+
 def test_refused_token_is_retried_once_with_a_newer_one(api, fake_keyring):
     # A server without the lock stores its token while ours is refused.
     def refuse(request):
+        if len(api.calls) > 5:  # Ends an endless retry with another error.
+            return httpx.Response(503)
         fake_keyring.entries[REFRESH_KEY] += "+"
         return httpx.Response(400, json={"error": "invalid_grant"})
 
