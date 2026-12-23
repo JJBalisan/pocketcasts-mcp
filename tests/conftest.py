@@ -12,6 +12,7 @@ Three guards keep the suite hermetic:
 
 from __future__ import annotations
 
+import pathlib
 from collections.abc import Iterator
 from typing import Any
 
@@ -37,6 +38,13 @@ def fake_keyring(monkeypatch: pytest.MonkeyPatch) -> fakes.FakeKeyring:
     )
     monkeypatch.setattr(auth, "keyring", fake)
     return fake
+
+
+@pytest.fixture(autouse=True)
+def lock_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
+    """Keeps the session lock file out of the real home folder."""
+    folder = tmp_path / "Library/Application Support/pocketcasts-mcp"
+    monkeypatch.setattr(auth, "LOCK_DIR", folder, raising=False)
 
 
 @pytest.fixture(autouse=True)

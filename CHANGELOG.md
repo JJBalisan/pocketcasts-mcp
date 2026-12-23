@@ -12,6 +12,13 @@ a behaviour, PATCH fixes one.
 
 ## [Unreleased]
 
+### Fixed
+
+- Two server processes no longer spend the same refresh token, which could
+  report a lost login: a file lock covers reading, refreshing and saving it,
+  in the server and in `pocketcasts-mcp-auth`. A refused token is tried once
+  more if a newer one has been stored meanwhile (#48).
+
 ## [1.0.8] - 2026-12-21
 
 ### Changed
