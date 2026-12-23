@@ -205,9 +205,14 @@ class TokenManager:
     def _refresh(self) -> str:
         # Callers hold self._lock.
         with session_lock():
-            return self._refresh_locked()
+            return self.refresh_locked()
 
-    def _refresh_locked(self, retry: bool = True) -> str:
+    def refresh_locked(self, retry: bool = True) -> str:
+        """As refresh(), for a caller that holds session_lock.
+
+        Args:
+            retry: Try once more if a refused token has been replaced.
+        """
         # Read under the lock: another process may just have rotated it.
         stored = stored_refresh_token()
         if not stored:
@@ -226,7 +231,7 @@ class TokenManager:
                     # A server from before session_lock may have spent this
                     # token and stored a newer one meanwhile.
                     if retry and stored_refresh_token() not in (None, stored):
-                        return self._refresh_locked(retry=False)
+                        return self.refresh_locked(retry=False)
                     raise NotLoggedIn(
                         "Pocket Casts refused the stored refresh token "
                         f"({brief_error(e)}). "
@@ -313,12 +318,14 @@ def _login(email: str, password: str) -> int:
 
 
 def _check() -> int:
-    email = stored_email()
-    if not stored_refresh_token():
-        print(AUTH_HINT, file=sys.stderr)
-        return 1
     try:
-        TokenManager().refresh()
+        # All of it under one lock: a sign-in may be replacing the account.
+        with session_lock():
+            email = stored_email()
+            if not stored_refresh_token():
+                print(AUTH_HINT, file=sys.stderr)
+                return 1
+            TokenManager().refresh_locked()
     except (NotLoggedIn, RefreshUnavailableError) as e:
         print(f"FAIL: {e}", file=sys.stderr)
         return 1
