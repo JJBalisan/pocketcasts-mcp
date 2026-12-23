@@ -82,12 +82,14 @@ class RefreshUnavailableError(RuntimeError):
 def session_lock() -> Iterator[None]:
     """Holds the lock on the stored session, across processes.
 
-    The kernel frees it when the process ends, even by SIGKILL. Not
-    reentrant: taking it again inside the block times out.
+    The kernel frees it when the process ends, even by SIGKILL. A child
+    made by a bare fork() inside the block would keep it too; one that execs
+    does not, as Python's descriptors close on exec. Not reentrant: taking it
+    again inside the block times out.
 
     Raises:
         RefreshUnavailableError: Another process kept the lock for
-            LOCK_WAIT_SECONDS, or the lock file cannot be used.
+            LOCK_WAIT_SECONDS, or the lock file cannot be opened.
     """
     deadline = time.monotonic() + LOCK_WAIT_SECONDS
     try:
@@ -278,13 +280,23 @@ def _login_interactive() -> int:
         return 2
     email = input("Pocket Casts email: ").strip()
     password = getpass.getpass("Pocket Casts password (not stored): ")
+    # Held from the request to the save, so that a logout cannot report the
+    # session removed in between; never while the user types.
+    try:
+        with session_lock():
+            return _login(email, password)
+    except RefreshUnavailableError as e:
+        print(f"Not logged in: {e}", file=sys.stderr)
+        return 1
+
+
+def _login(email: str, password: str) -> int:
+    # Callers hold session_lock.
     try:
         user = pc_auth.login_pocket_casts(email, password)
     except pc_exceptions.PocketCastsAuthError as e:
         print(f"Login failed: {e}", file=sys.stderr)
         return 1
-    finally:
-        del password
     if not user.refresh_token:
         print(
             "Login succeeded but no refresh token was returned; "
@@ -292,12 +304,7 @@ def _login_interactive() -> int:
             file=sys.stderr,
         )
         return 1
-    try:
-        with session_lock():
-            store_session(user.email or email, user.refresh_token)
-    except RefreshUnavailableError as e:
-        print(f"Login not saved: {e}", file=sys.stderr)
-        return 1
+    store_session(user.email or email, user.refresh_token)
     print(
         f"Logged in as {user.email or email}. Refresh token saved to the "
         f"keychain (service {SERVICE!r})."
