@@ -12,6 +12,13 @@ a behaviour, PATCH fixes one.
 
 ## [Unreleased]
 
+### Security
+
+- `opentelemetry-api` 1.45.2 replaces 1.44.0 in the lockfile, whose trace
+  header parsing can be made slow (GHSA-mf5v-w3w3-f6cg, GHSA-xcq7-p3pf-p88h).
+- `PyJWT` 2.15.0 replaces 2.14.0 in the lockfile (GHSA-42vr-xj54-vc7v,
+  GHSA-x33g-cr3x-6449); this server does not use it.
+
 ## [1.0.10] - 2026-12-31
 
 ### Security
