@@ -12,6 +12,8 @@ a behaviour, PATCH fixes one.
 
 ## [Unreleased]
 
+## [1.0.10] - 2026-12-31
+
 ### Security
 
 - `certifi` 2026.11.20 replaces 2026.7.22 in the lockfile, whose bundle still
@@ -163,7 +165,8 @@ a behaviour, PATCH fixes one.
 - Hermetic test suite (fakes for the keychain and the Pocket Casts API) and
   `tests/ci.sh`, the whole CI as one script.
 
-[Unreleased]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.9...HEAD
+[Unreleased]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.10...HEAD
+[1.0.10]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.9...v1.0.10
 [1.0.9]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.8...v1.0.9
 [1.0.8]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.7...v1.0.8
 [1.0.7]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.6...v1.0.7
