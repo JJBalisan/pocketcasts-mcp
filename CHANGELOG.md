@@ -12,6 +12,8 @@ a behaviour, PATCH fixes one.
 
 ## [Unreleased]
 
+## [1.0.11] - 2026-12-31
+
 ### Security
 
 - `opentelemetry-api` 1.45.2 replaces 1.44.0 in the lockfile, whose trace
@@ -172,7 +174,8 @@ a behaviour, PATCH fixes one.
 - Hermetic test suite (fakes for the keychain and the Pocket Casts API) and
   `tests/ci.sh`, the whole CI as one script.
 
-[Unreleased]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.10...HEAD
+[Unreleased]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.11...HEAD
+[1.0.11]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.10...v1.0.11
 [1.0.10]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.9...v1.0.10
 [1.0.9]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.8...v1.0.9
 [1.0.8]: https://github.com/JJBalisan/pocketcasts-mcp/compare/v1.0.7...v1.0.8
