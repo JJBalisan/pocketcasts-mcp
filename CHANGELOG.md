@@ -12,6 +12,11 @@ a behaviour, PATCH fixes one.
 
 ## [Unreleased]
 
+### Security
+
+- `certifi` 2026.11.20 replaces 2026.7.22 in the lockfile, whose bundle still
+  trusts a root with compromised intermediate keys (GHSA-6q48-6c7w-9gw2).
+
 ## [1.0.9] - 2026-12-23
 
 ### Fixed
